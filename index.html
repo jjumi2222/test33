@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고객 정보 수집</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div id="form-wrapper">
+            <h1>고객 정보 수집</h1>
+            <form id="submission-form">
+                <div class="form-group">
+                    <label for="name">이름</label>
+                    <input type="text" id="name" maxlength="50" required>
+                    <p class="error-msg" id="name-error"></p>
+                </div>
+                <div class="form-group">
+                    <label for="phone">전화번호</label>
+                    <input type="tel" id="phone" placeholder="010-1234-5678" required>
+                    <p class="error-msg" id="phone-error"></p>
+                </div>
+                <div class="form-group">
+                    <label for="email">이메일 (선택)</label>
+                    <input type="email" id="email">
+                    <p class="error-msg" id="email-error"></p>
+                </div>
+                <div class="form-group">
+                    <label for="memo">메모 (선택, 500자 이내)</label>
+                    <textarea id="memo" maxlength="500"></textarea>
+                    <div class="char-counter"><span id="char-count">0</span>/500</div>
+                    <p class="error-msg" id="memo-error"></p>
+                </div>
+                <button type="submit" id="submit-btn">제출하기</button>
+            </form>
+            <p class="footer-note">입력하신 정보는 안전하게 저장되며 화면에 공개되지 않습니다.</p>
+        </div>
+
+        <div id="success-wrapper" class="hidden">
+            <div class="success-icon">✓</div>
+            <h2>제출되었습니다</h2>
+            <button id="reset-btn">다시 작성하기</button>
+        </div>
+        
+        <div id="global-error" class="error-msg"></div>
+    </div>
+    <script type="module" src="app.js"></script>
+</body>
+</html>
+
+
+### config.js
+```js
+export const firebaseConfig = {
+  // TODO: Firebase 콘솔 > 프로젝트 설정 > 내 앱에서 복사한 값으로 교체하세요
+  apiKey: "여기에_붙여넣기",
+  authDomain: "여기에_붙여넣기",
+  projectId: "여기에_붙여넣기",
+  storageBucket: "여기에_붙여넣기",
+  messagingSenderId: "여기에_붙여넣기",
+  appId: "여기에_붙여넣기"
+};
+
+
+### app.js
+```js
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { firebaseConfig } from "./config.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const form = document.getElementById("submission-form");
+const memo = document.getElementById("memo");
+const charCount = document.getElementById("char-count");
+const submitBtn = document.getElementById("submit-btn");
+const globalError = document.getElementById("global-error");
+
+memo.addEventListener("input", () => {
+    charCount.textContent = memo.value.length;
+});
+
+form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    globalError.textContent = "";
+    
+    const name = document.getElementById("name").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const memoVal = memo.value.trim();
+
+    // 검증
+    const phoneRegex = /^010-\d{3,4}-\d{4}$/;
+    if (!phoneRegex.test(phone)) {
+        document.getElementById("phone-error").textContent = "올바른 전화번호 형식을 입력하세요 (010-0000-0000).";
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "저장 중…";
+
+    try {
+        await addDoc(collection(db, "submissions"), {
+            name,
+            phone,
+            email: email || null,
+            memo: memoVal || null,
+            createdAt: serverTimestamp()
+        });
+        
+        document.getElementById("form-wrapper").classList.add("hidden");
+        document.getElementById("success-wrapper").classList.remove("hidden");
+    } catch (err) {
+        if (err.code === 'permission-denied') {
+            globalError.textContent = "Firestore 보안 규칙이 적용되지 않았습니다. 배포 가이드 3단계를 확인하세요.";
+        } else {
+            globalError.textContent = "오류가 발생했습니다. 다시 시도해주세요.";
+        }
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "제출하기";
+    }
+});
+
+document.getElementById("reset-btn").addEventListener("click", () => location.reload());
+
+
+### style.css
+```css
+body { font-family: sans-serif; background: #f4f7f9; padding: 20px; display: flex; justify-content: center; }
+.container { background: #fff; padding: 24px; border-radius: 8px; width: 100%; max-width: 375px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+.form-group { margin-bottom: 16px; }
+label { display: block; margin-bottom: 8px; font-weight: bold; }
+input, textarea { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 16px; }
+button { width: 100%; padding: 12px; background: #007bff; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; }
+button:disabled { background: #aaa; }
+.error-msg { color: #dc3545; font-size: 14px; margin-top: 4px; }
+.hidden { display: none; }
+.success-icon { text-align: center; font-size: 48px; color: #28a745; margin-bottom: 16px; }
+.footer-note { font-size: 12px; color: #666; margin-top: 20px; text-align: center; }
+.char-counter { text-align: right; font-size: 12px; color: #666; }
+h1, h2 { text-align: center; }
